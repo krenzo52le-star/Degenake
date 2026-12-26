@@ -23,8 +23,11 @@ import java.io.InputStream;
 import java.util.Map;
 
 public class ClientProxy extends CommonProxy {
+    private final ChaseClient chase = new ChaseClient();
+
     @Override
     public void preInit() {
+        MinecraftForge.EVENT_BUS.register(chase);
         RotClient rot = new RotClient();
         MinecraftForge.EVENT_BUS.register(rot);
         ClientCommandHandler.instance.registerCommand(rot.new Test());
@@ -56,6 +59,7 @@ public class ClientProxy extends CommonProxy {
                         0.45F + world.rand.nextFloat() * 0.3F, false);
             }
         }
+        if (phase == EntityInterceptor.CHASE) chase.start(e);
         if (e.rig == null) e.rig = new InterceptorRig();
         InterceptorRig.Rock rock = (x, y, z) -> {
             BlockPos pos = new BlockPos(x, y, z);

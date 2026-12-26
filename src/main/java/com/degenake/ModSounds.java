@@ -10,7 +10,8 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 public final class ModSounds {
     public static final SoundEvent CLAW = make("shade.claw"), SCRAPE = make("shade.scrape"),
             CRACK = make("shade.crack"), HUM = make("shade.hum"),
-            ROT_STATIC = make("rot.static");
+            ROT_STATIC = make("rot.static"),
+            SCREAM = make("interceptor.scream");
 
     private static SoundEvent make(String name) {
         ResourceLocation id = new ResourceLocation(Degenake.ID, name);
@@ -19,6 +20,6 @@ public final class ModSounds {
 
     @SubscribeEvent
     public static void register(RegistryEvent.Register<SoundEvent> e) {
-        e.getRegistry().registerAll(CLAW, SCRAPE, CRACK, HUM, ROT_STATIC);
+        e.getRegistry().registerAll(CLAW, SCRAPE, CRACK, HUM, ROT_STATIC, SCREAM);
     }
 }

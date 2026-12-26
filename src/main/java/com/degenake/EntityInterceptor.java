@@ -31,6 +31,7 @@ public class EntityInterceptor extends EntityMob {
     private static final double SPEED = 0.38;
     public static final int STEVE = 0, HATCH = 1, CHASE = 2;
     public static final int HATCH_TICKS = 140;
+    private static final int CHASE_TICKS = 400;              // survive 20 seconds and it is gone
     private static final DataParameter<Integer> PHASE =
             EntityDataManager.createKey(EntityInterceptor.class, DataSerializers.VARINT);
 
@@ -42,7 +43,8 @@ public class EntityInterceptor extends EntityMob {
     public float huskYaw;
 
     private List<int[]> path;
-    private int step, timer, stuck, breakTime, hatching, cooldown;
+    private int step, timer, stuck, breakTime, hatching, cooldown, chasing;
+    private EntityPlayer prey;
     private BlockPos breaking;
     private Vec3d stuckAt = Vec3d.ZERO;
 
@@ -157,7 +159,12 @@ public class EntityInterceptor extends EntityMob {
             }
             return;
         }
+        if (++chasing >= CHASE_TICKS || prey != null && !prey.isEntityAlive()) {
+            setDead();
+            return;
+        }
         EntityPlayer target = world.getClosestPlayerToEntity(this, 64);
+        if (target != null && !target.isCreative() && !target.isSpectator()) prey = target;
         if (target == null || target.isSpectator()) {
             stopBreaking();
             return;
