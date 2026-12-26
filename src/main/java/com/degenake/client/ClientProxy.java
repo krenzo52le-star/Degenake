@@ -57,10 +57,10 @@ public class ClientProxy extends CommonProxy {
 
         for (double[] p : e.rig.landings) {
             world.playSound(p[0] / 16, p[1] / 16, p[2] / 16, ModSounds.CLAW, SoundCategory.HOSTILE,
-                    0.35F, 0.85F + world.rand.nextFloat() * 0.3F, false);
+                    2.0F, 0.85F + world.rand.nextFloat() * 0.3F, false);
         }
         if (e.rig.cracked) {
-            world.playSound(e.posX, e.posY + 1, e.posZ, ModSounds.CRACK, SoundCategory.HOSTILE, 0.8F, 1F, false);
+            world.playSound(e.posX, e.posY + 1, e.posZ, ModSounds.CRACK, SoundCategory.HOSTILE, 2.0F, 1F, false);
         }
     }
 }

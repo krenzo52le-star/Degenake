@@ -206,7 +206,9 @@ public class EntityShade extends EntityMob {
             return;
         }
         follow(new BlockPos(target.posX, target.posY + 1.5, target.posZ), distance > 14 ? 0.11 : 0.065);
-        if (distance < 20 && rand.nextInt(220) == 0) playSound(ModSounds.SCRAPE, 0.9F, 0.8F + rand.nextFloat() * 0.3F);
+        if (distance < 20 && rand.nextInt(220) == 0) playSound(ModSounds.SCRAPE, 3.0F, 0.8F + rand.nextFloat() * 0.3F);
+        // now and then a low echo from somewhere far off
+        if (distance >= 20 && distance < 56 && rand.nextInt(900) == 0) playSound(ModSounds.SCRAPE, 3.5F, 0.5F);
         unblock(distance);
     }
 
@@ -215,7 +217,7 @@ public class EntityShade extends EntityMob {
         patience = 160 + rand.nextInt(141);
         rageTime = 0;
         change(RAGE);
-        playSound(SoundEvents.ENTITY_ENDERMEN_SCREAM, 2.5F, 0.4F);
+        playSound(SoundEvents.ENTITY_ENDERMEN_SCREAM, 4.0F, 0.4F);
     }
 
     /** No more games: straight at the player, through walls, for 25 seconds. */
@@ -272,7 +274,7 @@ public class EntityShade extends EntityMob {
         }
         float hardness = world.getBlockState(breaking).getBlockHardness(world, breaking);
         int need = MathHelper.clamp((int) (hardness * perHardness), min, max);
-        if (++breakTime % 8 == 1) playSound(ModSounds.CLAW, 1.0F, 0.6F);
+        if (++breakTime % 8 == 1) playSound(ModSounds.CLAW, 2.0F, 0.6F);
         world.sendBlockBreakProgress(getEntityId(), breaking, breakTime * 10 / need);
         if (breakTime >= need) {
             world.destroyBlock(breaking, true);
@@ -286,7 +288,7 @@ public class EntityShade extends EntityMob {
         if (timer < 40) {
             motionX = motionY = motionZ = 0;
             dataManager.set(STILL, true);
-            if (timer == 15) playSound(ModSounds.CRACK, 3.0F, 0.7F);
+            if (timer == 15) playSound(ModSounds.CRACK, 4.0F, 0.7F);
             return;
         }
         dataManager.set(STILL, false);
@@ -304,7 +306,7 @@ public class EntityShade extends EntityMob {
             stopBreaking();
             return;
         }
-        if (timer % 50 == 0) playSound(ModSounds.SCRAPE, 1.0F, 0.7F);
+        if (timer % 50 == 0) playSound(ModSounds.SCRAPE, 3.0F, 0.7F);
         if (stuck < 8) return;
         if (breaking == null) pick();
         else dig(40, 30, 200);
@@ -347,7 +349,7 @@ public class EntityShade extends EntityMob {
     private void leap() {
         Vec3d to = eyesOf(target).subtract(middle());
         double d = Math.sqrt(to.dotProduct(to));
-        if (timer == 1) playSound(ModSounds.CRACK, 1.5F, 0.8F);
+        if (timer == 1) playSound(ModSounds.CRACK, 2.0F, 0.8F);
         if (timer < 6) {                                             // gathers itself
             motionX = motionY = motionZ = 0;
             return;
