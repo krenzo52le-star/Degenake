@@ -47,8 +47,21 @@ public final class ShadeNav {
         return false;
     }
 
+    public static boolean touching(Rock rock, int x, int y, int z) {
+        for (int dx = -1; dx <= 1; dx++)
+            for (int dy = -1; dy <= 1; dy++)
+                for (int dz = -1; dz <= 1; dz++)
+                    if (rock.solid(x + dx, y + dy, z + dz)) return true;
+        return false;
+    }
+
     /** Cells from start towards goal; ends at the closest reachable cell when the goal is sealed off. */
     public static List<int[]> find(Rock rock, int[] start, int[] goal, int limit) {
+        return find(rock, start, goal, limit, false);
+    }
+
+    /** With 'clinging' set, only cells touching a surface are allowed: no crossing open air. */
+    public static List<int[]> find(Rock rock, int[] start, int[] goal, int limit, boolean clinging) {
         PriorityQueue<Node> open = new PriorityQueue<>();
         Map<Long, Double> seen = new HashMap<>();
         Node first = new Node(start[0], start[1], start[2], 0, far(start[0], start[1], start[2], goal), null);
@@ -62,7 +75,8 @@ public final class ShadeNav {
             for (int[] s : SIDES) {
                 int x = at.x + s[0], y = at.y + s[1], z = at.z + s[2];
                 if (y < 1 || y > 254 || rock.solid(x, y, z)) continue;
-                double cost = at.cost + (held(rock, x, y, z) ? 1 : 5);
+                if (clinging && !touching(rock, x, y, z)) continue;
+                double cost = at.cost + (clinging || held(rock, x, y, z) ? 1 : 5);
                 Double old = seen.get(key(x, y, z));
                 if (old != null && old <= cost) continue;
                 seen.put(key(x, y, z), cost);

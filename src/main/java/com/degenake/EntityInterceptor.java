@@ -11,6 +11,10 @@ import net.minecraft.entity.MoverType;
 import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.entity.monster.EntityMob;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.network.datasync.DataParameter;
+import net.minecraft.network.datasync.DataSerializers;
+import net.minecraft.network.datasync.EntityDataManager;
 import net.minecraft.util.SoundEvent;
 import net.minecraft.util.DamageSource;
 import net.minecraft.util.math.BlockPos;
@@ -25,23 +29,83 @@ import java.util.Map;
 /** The interceptor. Runs you down over floors, walls and ceilings and tears through whatever is in the way. */
 public class EntityInterceptor extends EntityMob {
     private static final double SPEED = 0.38;
+    public static final int STEVE = 0, HATCH = 1, CHASE = 2;
+    public static final int HATCH_TICKS = 140;
+    private static final DataParameter<Integer> PHASE =
+            EntityDataManager.createKey(EntityInterceptor.class, DataSerializers.VARINT);
 
     // client animation
     public InterceptorRig rig;
     public final Map<String, float[]> prevPose = new HashMap<>(), pose = new HashMap<>();
+    public int hatchAge, strike;
+    public double[] husk;
+    public float huskYaw;
 
     private List<int[]> path;
-    private int step, timer, stuck, breakTime;
+    private int step, timer, stuck, breakTime, hatching, cooldown;
     private BlockPos breaking;
     private Vec3d stuckAt = Vec3d.ZERO;
 
     public EntityInterceptor(World world) {
         super(world);
-        setSize(0.9F, 0.9F);
+        setSize(0.6F, 1.8F);
         setNoGravity(true);
         ignoreFrustumCheck = true;
         experienceValue = 50;
         enablePersistence();
+    }
+
+    @Override
+    protected void entityInit() {
+        super.entityInit();
+        dataManager.register(PHASE, STEVE);
+    }
+
+    public int getPhase() {
+        return dataManager.get(PHASE);
+    }
+
+    private void setPhase(int phase) {
+        dataManager.set(PHASE, phase);
+        hatching = 0;
+    }
+
+    @Override
+    public void writeEntityToNBT(NBTTagCompound tag) {
+        super.writeEntityToNBT(tag);
+        tag.setInteger("Phase", getPhase());
+    }
+
+    @Override
+    public void readEntityFromNBT(NBTTagCompound tag) {
+        super.readEntityFromNBT(tag);
+        setPhase(tag.getInteger("Phase") == STEVE ? STEVE : CHASE);
+    }
+
+    /** the Steve turns to face whoever is there once, when he appears, and never again */
+    @Override
+    public void onAddedToWorld() {
+        super.onAddedToWorld();
+        EntityPlayer p = world.isRemote ? null : world.getClosestPlayerToEntity(this, 96);
+        if (p != null && getPhase() == STEVE) {
+            rotationYaw = renderYawOffset = rotationYawHead =
+                    (float) (MathHelper.atan2(p.posZ - posZ, p.posX - posX) * 180 / Math.PI) - 90;
+        }
+    }
+
+    @Override
+    public void handleStatusUpdate(byte id) {
+        if (id == 60) strike = 8;
+        else super.handleStatusUpdate(id);
+    }
+
+    @Override
+    public boolean attackEntityFrom(DamageSource source, float amount) {
+        if (!world.isRemote && getPhase() != CHASE && source.getTrueSource() instanceof EntityPlayer) {
+            if (getPhase() == STEVE) setPhase(HATCH);        // hitting him wakes it as well
+            return false;
+        }
+        return super.attackEntityFrom(source, amount);
     }
 
     @Override
@@ -57,6 +121,8 @@ public class EntityInterceptor extends EntityMob {
 
     @Override
     public void onUpdate() {
+        float tall = getPhase() == CHASE ? 0.9F : 1.8F, wide = getPhase() == CHASE ? 0.9F : 0.6F;
+        if (height != tall) setSize(wide, tall);
         super.onUpdate();
         if (world.isRemote) Degenake.proxy.animate(this);
     }
@@ -79,6 +145,18 @@ public class EntityInterceptor extends EntityMob {
     protected void updateAITasks() {
         super.updateAITasks();
         timer++;
+        if (cooldown > 0) cooldown--;
+        if (getPhase() != CHASE) {
+            motionX = motionZ = 0;
+            motionY = solid(MathHelper.floor(posX), MathHelper.floor(posY - 0.05), MathHelper.floor(posZ)) ? 0 : -0.5;
+            if (getPhase() == STEVE) {
+                EntityPlayer near = world.getClosestPlayerToEntity(this, 6);
+                if (near != null && !near.isSpectator()) setPhase(HATCH);
+            } else if (++hatching >= HATCH_TICKS) {
+                setPhase(CHASE);
+            }
+            return;
+        }
         EntityPlayer target = world.getClosestPlayerToEntity(this, 64);
         if (target == null || target.isSpectator()) {
             stopBreaking();
@@ -88,16 +166,31 @@ public class EntityInterceptor extends EntityMob {
         rotationYaw = renderYawOffset = rotationYawHead = yaw;
         boolean sees = canEntityBeSeen(target);
         smashFragile();
-        if (getDistance(target) < 3.2 && sees) {
+        if (getDistance(target) < 3.5 && sees) {
             stopBreaking();
             motionX = motionY = motionZ = 0;
+            path = null;
+            if (cooldown == 0) {
+                cooldown = 16;
+                world.setEntityState(this, (byte) 60);
+                playSound(ModSounds.CLAW, 3.0F, 0.5F);
+                target.attackEntityFrom(DamageSource.causeMobDamage(this), 8);
+            }
+            return;
+        }
+        // nothing to hold on to: it drops like anything else, it cannot fly
+        if (!ShadeNav.touching(this::solid, MathHelper.floor(posX), MathHelper.floor(posY + 0.45),
+                MathHelper.floor(posZ))) {
+            motionX *= 0.5;
+            motionZ *= 0.5;
+            motionY = -0.7;
             path = null;
             return;
         }
         if (path == null || timer % 10 == 1 || step >= path.size()) {
             path = ShadeNav.find(this::solid, new int[]{MathHelper.floor(posX), MathHelper.floor(posY + 0.45),
                             MathHelper.floor(posZ)}, new int[]{MathHelper.floor(target.posX),
-                            MathHelper.floor(target.posY + 1.5), MathHelper.floor(target.posZ)}, 3000);
+                            MathHelper.floor(target.posY + 0.5), MathHelper.floor(target.posZ)}, 4000, true);
             step = 0;
         }
         if (timer % 10 == 0) {

@@ -35,17 +35,48 @@ public class ClientProxy extends CommonProxy {
 
     @Override
     public void animate(EntityInterceptor e) {
-        if (e.rig == null) e.rig = new InterceptorRig();
         World world = e.world;
+        int phase = e.getPhase();
+        if (phase == EntityInterceptor.STEVE) return;
+        double time = -1;
+        if (phase == EntityInterceptor.HATCH) {
+            if (e.husk == null) {
+                e.husk = new double[]{e.posX, e.posY, e.posZ};
+                e.huskYaw = e.rotationYaw;
+                e.hatchAge = 0;
+            }
+            int age = e.hatchAge++;
+            time = age / 20.0;
+            if (age == 0 || age == 56 || age == 104) {
+                world.playSound(e.posX, e.posY + 1, e.posZ, ModSounds.CRACK, SoundCategory.HOSTILE, 3.0F,
+                        age == 0 ? 0.9F : 0.6F, false);
+            }
+            if (age % 9 == 3 && age < 100) {
+                world.playSound(e.posX, e.posY + 1, e.posZ, ModSounds.CLAW, SoundCategory.HOSTILE, 2.0F,
+                        0.45F + world.rand.nextFloat() * 0.3F, false);
+            }
+        }
+        if (e.rig == null) e.rig = new InterceptorRig();
         InterceptorRig.Rock rock = (x, y, z) -> {
             BlockPos pos = new BlockPos(x, y, z);
             return world.getBlockState(pos).getCollisionBoundingBox(world, pos) != Block.NULL_AABB;
         };
         EntityPlayer viewer = world.getClosestPlayerToEntity(e, 64);
         double[] look = viewer == null ? null : new double[]{viewer.posX * 16, viewer.posY * 16, viewer.posZ * 16};
+        if (time >= 0) {                                     // it comes out facing the way Steve did
+            double rad = Math.toRadians(e.huskYaw);
+            look = new double[]{(e.posX - Math.sin(rad) * 8) * 16, e.posY * 16, (e.posZ + Math.cos(rad) * 8) * 16};
+        }
+        double[] strike = null;
+        if (e.strike > 0) {
+            e.strike--;
+            if (viewer != null) {
+                strike = new double[]{viewer.posX * 16, (viewer.posY + 1.1) * 16, viewer.posZ * 16};
+            }
+        }
         e.prevPose.clear();
         e.prevPose.putAll(e.pose);
-        e.rig.tick(rock, new double[]{e.posX * 16, e.posY * 16, e.posZ * 16}, look);
+        e.rig.tick(rock, new double[]{e.posX * 16, e.posY * 16, e.posZ * 16}, look, time, strike);
         e.pose.clear();
         e.pose.putAll(e.rig.pose);
         for (double[] p : e.rig.landings) {

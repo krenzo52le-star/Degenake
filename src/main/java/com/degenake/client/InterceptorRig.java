@@ -53,7 +53,20 @@ public final class InterceptorRig {
     public final Map<String, float[]> pose = new LinkedHashMap<>();
     public final List<double[]> landings = new ArrayList<>();
 
-    public void tick(Rock world, double[] pos, double[] lookAt) {
+    private double hatch = -1;
+    private double[] strikeAt, hole;
+    private int striker;
+    private boolean striking;
+
+    /**
+     * @param time   seconds since it started climbing out of Steve, negative afterwards
+     * @param strike point being hit right now, may be null
+     */
+    public void tick(Rock world, double[] pos, double[] lookAt, double time, double[] strike) {
+        hatch = time;
+        if (strike != null && !striking) striker ^= 1;
+        striking = strike != null;
+        strikeAt = strike;
         rock = world;
         landings.clear();
         double[] center = {pos[0], pos[1] + 7, pos[2]};
@@ -91,8 +104,18 @@ public final class InterceptorRig {
         double[][] fm = columns(unit(cross(up, mul(fwd, -1))), up, mul(fwd, -1));
         double pitch = speed > 0.8 ? 9 * Math.sin(gait * 2 - 1.3) : 0;
         double[][] body = mm(fm, rotX(pitch));
-        put("core", body, c, pos);
-        for (int i = 0; i < 4; i++) limb(i, c, body, fm, move, speed, pos, fresh);
+        double grow = 1;
+        double[] knot = c;
+        hole = null;
+        if (hatch >= 0) {
+            hole = add(add(pos, v(0, 19, 0)), mul(fwd, -2.5));
+            double rise = ease(2.8, 5.1, hatch);
+            knot = add(mul(hole, 1 - rise), mul(c, rise));
+            grow = 0.2 + 0.8 * ease(0.8, 3.4, hatch);
+        }
+        if (hatch < 0 || hatch > 0.8) put("core", scale(body, grow), knot, pos);
+        else pose.remove("core");
+        for (int i = 0; i < 4; i++) limb(i, c, knot, body, fm, move, speed, pos, fresh);
     }
 
     private double reach(int i) {
@@ -101,8 +124,8 @@ public final class InterceptorRig {
         return r * 0.96;
     }
 
-    private void limb(int i, double[] c, double[][] body, double[][] fm, double[] move, double speed, double[] pos,
-                      boolean fresh) {
+    private void limb(int i, double[] c, double[] knot, double[][] body, double[][] fm, double[] move, double speed,
+                      double[] pos, boolean fresh) {
         double[] root = add(c, mv(body, REST[i][0]));
         double[] ideal = add(c, mv(fm, CLAW[i]));
         Foot f = feet[i];
@@ -147,6 +170,11 @@ public final class InterceptorRig {
             joints[j] = add(add(c, mv(fm, REST[i][j])), add(mul(dRoot, 1 - share[j]), mul(dTip, share[j])));
         }
         double[] tip = f.at;
+        if (strikeAt != null && i == striker) {              // one of the arms lashes out
+            tip = strikeAt;
+            f.held = 100;
+            f.holding = false;
+        }
         if (len(sub(tip, root)) > reach(i)) tip = add(root, mul(unit(sub(tip, root)), reach(i)));
         for (int pass = 0; pass < 8; pass++) {
             joints[4] = tip;
@@ -160,14 +188,68 @@ public final class InterceptorRig {
             }
         }
 
+        double out = 1, thick = 1;
+        if (hole != null) {                                  // still coming out of Steve's back
+            double start = new double[]{0.0, 0.45, 2.0, 2.3}[i];
+            out = ease(start, start + 0.75, hatch);
+            thick = 0.45 + 0.55 * ease(start + 0.3, start + 2.2, hatch);
+            double land = ease(start + 0.75, start + 1.9, hatch);
+            double side = i % 2 == 1 ? 1 : -1;
+            double[] air = add(hole, mv(fm, mul(v(side * 9, i < 2 ? 17 : 8, i < 2 ? 6 : 11), SCALE)));
+            double[] w = add(mul(hole, 1 - out), mul(air, out));
+            if (hatch > start + 0.75) {
+                w = add(add(mul(air, 1 - land), mul(joints[4], land)), mul(up, Math.sin(Math.PI * land) * 12));
+            }
+            double[] from = add(knot, mv(body, mul(REST[i][0], 0.25 + 0.75 * ease(2.8, 5.1, hatch))));
+            for (int j = 0; j < 4; j++) {
+                double fr = j * 0.27;
+                double[] folded = add(add(mul(from, 1 - fr), mul(w, fr)),
+                        mv(fm, mul(v(side * 3, 5, 2), Math.sin(Math.PI * fr) * out)));
+                double g = j == 0 ? 0 : ease(start + 0.9 + 0.18 * (3 - j), start + 2.3 + 0.18 * (3 - j), hatch);
+                joints[j] = j == 0 ? from : add(mul(folded, 1 - g), mul(joints[j], g));
+                if (g < 1 && j > 0) {
+                    joints[j] = add(joints[j], mul(v(random.nextGaussian(), random.nextGaussian(),
+                            random.nextGaussian()), 0.5 * (1 - g) * out));
+                }
+            }
+            joints[4] = w;
+        }
         for (int j = 0; j < 4; j++) {
-            double[] rest = mv(fm, unit(sub(REST[i][j + 1], REST[i][j])));
-            double[][] m = mm(align(rest, unit(sub(joints[j + 1], joints[j]))), fm);
-            put("limb" + i + "_" + j, m, sub(joints[j], mv(m, REST[i][j])), pos);
+            String name = "limb" + i + "_" + j;
+            if (out <= 0) {
+                pose.remove(name);
+                continue;
+            }
+            double[] axis = unit(sub(REST[i][j + 1], REST[i][j]));
+            double stretch = len(sub(joints[j + 1], joints[j])) / len(sub(REST[i][j + 1], REST[i][j]));
+            double[][] shape = new double[3][3];             // thinner while squeezing out, longer or shorter along the bone
+            for (int a = 0; a < 3; a++)
+                for (int b = 0; b < 3; b++)
+                    shape[a][b] = (a == b ? thick : 0) + (stretch - thick) * axis[a] * axis[b];
+            double[][] turn = mm(align(mv(fm, axis), unit(sub(joints[j + 1], joints[j]))), fm);
+            double[][] m = mm(turn, shape);
+            put(name, m, sub(joints[j], mv(m, REST[i][j])), pos);
+        }
+        if (out <= 0) {
+            pose.remove("hand" + i);
+            return;
         }
         double[][] hand = mm(align(up, f.n), fm);
         if (f.swing < 1) hand = mm(hand, rotX(-30 * Math.sin(Math.PI * f.swing)));
+        hand = scale(hand, 0.35 + 0.65 * out);
         put("hand" + i, hand, sub(joints[4], mv(hand, REST[i][4])), pos);
+    }
+
+    private static double ease(double a, double b, double t) {
+        double x = clamp((t - a) / (b - a), 0, 1);
+        return x * x * (3 - 2 * x);
+    }
+
+    private static double[][] scale(double[][] m, double s) {
+        double[][] r = new double[3][3];
+        for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 3; j++) r[i][j] = m[i][j] * s;
+        return r;
     }
 
     private static double[] keep(double[] fixed, double[] moving, double length) {
