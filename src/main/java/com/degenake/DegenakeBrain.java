@@ -17,6 +17,7 @@ public class DegenakeBrain extends EntityAIBase {
     private EntityPlayer target;
     private Vec3d lastSeen;
     private int unseen, watched, timer, attackTick, cooldown, stuck, breakTime, breakNeed;
+    private int calm;                                       // ticks until it feels like stalking again
     private Vec3d stuckAt = Vec3d.ZERO;
     private BlockPos breaking;
     private boolean growled;
@@ -40,7 +41,14 @@ public class DegenakeBrain extends EntityAIBase {
         target = player;
         lastSeen = player.getPositionVector();
         unseen = 0;
-        if (mob.getState() == EntityDegenake.IDLE) change(EntityDegenake.STALK);
+        wake();
+    }
+
+    /** Stalking is rare: after one it lies low for minutes, unless you walk right up to it. */
+    private void wake() {
+        if (mob.getState() == EntityDegenake.IDLE && (calm == 0 || mob.getDistance(target) < 8)) {
+            change(EntityDegenake.STALK);
+        }
     }
 
     void onHurt(EntityPlayer player, float amount) {
@@ -49,13 +57,14 @@ public class DegenakeBrain extends EntityAIBase {
         if (amount >= 6) {
             mob.bleed(60);
             change(EntityDegenake.FLEE);
-        } else if (mob.getState() == EntityDegenake.STALK) {
+        } else if (mob.getState() == EntityDegenake.STALK || mob.getState() == EntityDegenake.IDLE) {
             change(EntityDegenake.HUNT);
         }
     }
 
     private void change(int state) {
         if (state == mob.getState()) return;
+        if (state == EntityDegenake.IDLE) calm = 3600 + mob.getRNG().nextInt(3600);      // 3-6 minutes
         if (state == EntityDegenake.HUNT) mob.playSound(SoundEvents.ENTITY_ENDERMEN_SCREAM, 1.5F, 0.5F);
         mob.setState(state);
         mob.setFrozen(false);
@@ -101,6 +110,7 @@ public class DegenakeBrain extends EntityAIBase {
     public void updateTask() {
         timer++;
         if (cooldown > 0) cooldown--;
+        if (calm > 0) calm--;
         if (!valid(target)) {
             target = null;
             EntityPlayer near = mob.world.getClosestPlayerToEntity(mob, 48);
@@ -130,7 +140,7 @@ public class DegenakeBrain extends EntityAIBase {
                 flee();
                 break;
             default:
-                if (sensed) change(EntityDegenake.STALK);
+                if (sensed) wake();
                 idle();
         }
     }
@@ -280,7 +290,7 @@ public class DegenakeBrain extends EntityAIBase {
         if (attackTick == 52) hit(9, 1.0F);
         if (attackTick >= 63) {
             cooldown = 30;
-            change(mob.getRNG().nextInt(4) == 0 ? EntityDegenake.STALK : EntityDegenake.HUNT);
+            change(mob.getRNG().nextInt(10) == 0 ? EntityDegenake.STALK : EntityDegenake.HUNT);
         }
     }
 
