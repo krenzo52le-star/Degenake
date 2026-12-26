@@ -8,6 +8,7 @@ import net.minecraft.entity.MoverType;
 import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.entity.monster.EntityMob;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.init.SoundEvents;
 import net.minecraft.network.datasync.DataParameter;
 import net.minecraft.network.datasync.DataSerializers;
 import net.minecraft.network.datasync.EntityDataManager;
@@ -27,7 +28,8 @@ import java.util.Map;
  * leaps across the last gap, and drags its victim up towards the dark.
  */
 public class EntityShade extends EntityMob {
-    public static final int CREEP = 0, LEAP = 1, GRAB = 2, FLEE = 3;
+    public static final int CREEP = 0, LEAP = 1, GRAB = 2, FLEE = 3, RAGE = 4, LEAVE = 5;
+    private static final int RAGE_TICKS = 500;               // survive 25 seconds and it goes away
 
     private static final DataParameter<Integer> STATE =
             EntityDataManager.createKey(EntityShade.class, DataSerializers.VARINT);
@@ -45,6 +47,10 @@ public class EntityShade extends EntityMob {
     private List<int[]> path;
     private int step, timer, watched, stuck, cooldown, lost;
     private float hurtWhileHolding;
+    private float anger;                                     // grows while stared at
+    private int patience = 160 + rand.nextInt(141);          // 8-15 seconds, different every time
+    private int rageTime;
+    private boolean deadly;
     private BlockPos breaking, fleeTo;
     private int breakTime;
     private Vec3d stuckAt = Vec3d.ZERO;
@@ -136,6 +142,8 @@ public class EntityShade extends EntityMob {
             target = null;
             EntityPlayer near = world.getClosestPlayerToEntity(this, 48);
             if (valid(near)) target = near;
+            anger = 0;
+            deadly = false;
             if (getState() != CREEP) change(CREEP);
             if (target == null && ++lost > 1200) setDead();
             return;
@@ -150,6 +158,12 @@ public class EntityShade extends EntityMob {
                 break;
             case FLEE:
                 flee();
+                break;
+            case RAGE:
+                rage();
+                break;
+            case LEAVE:
+                leave();
                 break;
             default:
                 creep();
@@ -173,16 +187,16 @@ public class EntityShade extends EntityMob {
 
     private void creep() {
         double distance = getDistance(target);
-        if (isWatched()) {
+        if (isWatched()) {                                   // a statue, until it has had enough
             dataManager.set(STILL, true);
-            watched++;
             motionX = motionY = motionZ = 0;
-            if (watched > 50 && distance < 7 && cooldown == 0) change(LEAP);       // it stops pretending
-            else if (watched > 200) change(FLEE);                                  // or thinks better of it
+            stopBreaking();
+            anger += distance < 8 ? 1.6F : 1;
+            if (anger >= patience) startRage();
             return;
         }
+        anger = Math.max(0, anger - 0.25F);                  // forgets slowly: glancing away does not help
         dataManager.set(STILL, false);
-        watched = Math.max(0, watched - 1);
         if (cooldown == 0 && distance < 4.3 && canEntityBeSeen(target)) {
             change(GRAB);
             return;
@@ -194,6 +208,90 @@ public class EntityShade extends EntityMob {
         follow(new BlockPos(target.posX, target.posY + 1.5, target.posZ), distance > 14 ? 0.11 : 0.065);
         if (distance < 20 && rand.nextInt(220) == 0) playSound(ModSounds.SCRAPE, 0.9F, 0.8F + rand.nextFloat() * 0.3F);
         unblock(distance);
+    }
+
+    private void startRage() {
+        anger = 0;
+        patience = 160 + rand.nextInt(141);
+        rageTime = 0;
+        change(RAGE);
+        playSound(SoundEvents.ENTITY_ENDERMEN_SCREAM, 2.5F, 0.4F);
+    }
+
+    /** No more games: straight at the player, through walls, for 25 seconds. */
+    private void rage() {
+        if (++rageTime >= RAGE_TICKS) {
+            stopBreaking();
+            change(LEAVE);
+            return;
+        }
+        double distance = getDistance(target);
+        boolean sees = canEntityBeSeen(target);
+        if (distance < 2.8 && sees) {
+            stopBreaking();
+            change(GRAB);
+            deadly = true;
+            return;
+        }
+        if (timer % 8 == 0) path = null;
+        if (sees && distance < 5) {
+            Vec3d to = target.getPositionVector().subtract(getPositionVector()).normalize().scale(0.42);
+            motionX = to.x;
+            motionY = to.y;
+            motionZ = to.z;
+        } else {
+            follow(new BlockPos(target.posX, target.posY + 0.5, target.posZ), 0.42);
+        }
+        if (timer % 10 == 0) {
+            stuck = getPositionVector().distanceTo(stuckAt) < 1.0 ? stuck + 1 : 0;
+            stuckAt = getPositionVector();
+        }
+        if (breaking == null && (!sees && distance < 7 || stuck > 0)) pick();
+        if (breaking != null) {
+            motionX *= 0.3;
+            motionY *= 0.3;
+            motionZ *= 0.3;
+            dig(14, 8, 60);
+        }
+    }
+
+    /** The first breakable block between it and the player. */
+    private void pick() {
+        Vec3d dir = eyesOf(target).subtract(middle()).normalize();
+        for (double d = 0.5; d <= 3 && breaking == null; d += 0.35) {
+            BlockPos at = new BlockPos(middle().add(dir.scale(d)));
+            if (canBreak(at)) breaking = at;
+        }
+        breakTime = 0;
+    }
+
+    private void dig(int perHardness, int min, int max) {
+        if (!canBreak(breaking)) {
+            stopBreaking();
+            return;
+        }
+        float hardness = world.getBlockState(breaking).getBlockHardness(world, breaking);
+        int need = MathHelper.clamp((int) (hardness * perHardness), min, max);
+        if (++breakTime % 8 == 1) playSound(ModSounds.CLAW, 1.0F, 0.6F);
+        world.sendBlockBreakProgress(getEntityId(), breaking, breakTime * 10 / need);
+        if (breakTime >= need) {
+            world.destroyBlock(breaking, true);
+            stopBreaking();
+            stuck = 0;
+        }
+    }
+
+    /** The only warning it ever gives: it stops dead, cracks its neck and crawls off into the dark. */
+    private void leave() {
+        if (timer < 40) {
+            motionX = motionY = motionZ = 0;
+            dataManager.set(STILL, true);
+            if (timer == 15) playSound(ModSounds.CRACK, 3.0F, 0.7F);
+            return;
+        }
+        dataManager.set(STILL, false);
+        flee();
+        if (timer > 240) setDead();
     }
 
     /** Walled in? It waits, scratches, and then starts pulling the wall apart. */
@@ -208,28 +306,8 @@ public class EntityShade extends EntityMob {
         }
         if (timer % 50 == 0) playSound(ModSounds.SCRAPE, 1.0F, 0.7F);
         if (stuck < 8) return;
-        if (breaking == null) {
-            Vec3d dir = eyesOf(target).subtract(middle()).normalize();
-            for (double d = 0.6; d <= 3 && breaking == null; d += 0.4) {
-                BlockPos at = new BlockPos(middle().add(dir.scale(d)));
-                if (canBreak(at)) breaking = at;
-            }
-            breakTime = 0;
-            return;
-        }
-        if (!canBreak(breaking)) {
-            stopBreaking();
-            return;
-        }
-        float hardness = world.getBlockState(breaking).getBlockHardness(world, breaking);
-        int need = MathHelper.clamp((int) (hardness * 40), 30, 200);
-        if (++breakTime % 8 == 1) playSound(ModSounds.CLAW, 1.0F, 0.6F);
-        world.sendBlockBreakProgress(getEntityId(), breaking, breakTime * 10 / need);
-        if (breakTime >= need) {
-            world.destroyBlock(breaking, true);
-            stopBreaking();
-            stuck = 0;
-        }
+        if (breaking == null) pick();
+        else dig(40, 30, 200);
     }
 
     private boolean canBreak(BlockPos pos) {
@@ -293,6 +371,15 @@ public class EntityShade extends EntityMob {
     private void grab() {
         motionX = motionY = motionZ = 0;
         double d = getDistance(target);
+        if (deadly) {                                        // caught in a rage: there is no getting loose
+            if (timer >= 14) {
+                target.hurtResistantTime = 0;
+                target.attackEntityFrom(DamageSource.causeMobDamage(this)
+                        .setDamageBypassesArmor().setDamageIsAbsolute(), Float.MAX_VALUE);
+                setDead();
+            }
+            return;
+        }
         if (timer > 100 || d > 7 || timer > 10 && !canEntityBeSeen(target)) {
             cooldown = 200;
             change(FLEE);
@@ -318,7 +405,7 @@ public class EntityShade extends EntityMob {
         }
         follow(fleeTo, 0.3);
         if (timer > 60 && !target.canEntityBeSeen(this) && getDistance(target) > 14) setDead();
-        else if (timer > 300) {
+        else if (timer > 300 && getState() == FLEE) {
             cooldown = 100;
             change(CREEP);
         }
@@ -328,6 +415,7 @@ public class EntityShade extends EntityMob {
     public boolean attackEntityFrom(DamageSource source, float amount) {
         boolean hurt = super.attackEntityFrom(source, amount);
         if (hurt && !world.isRemote && source.getTrueSource() instanceof EntityPlayer) {
+            if (getState() == RAGE || getState() == LEAVE || deadly) return true;   // blows do not stop it
             target = (EntityPlayer) source.getTrueSource();
             if (getState() == GRAB) {
                 hurtWhileHolding += amount;
