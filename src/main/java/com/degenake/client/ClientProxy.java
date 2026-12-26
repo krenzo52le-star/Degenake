@@ -1,0 +1,66 @@
+package com.degenake.client;
+
+import com.degenake.CommonProxy;
+import com.degenake.Degenake;
+import com.degenake.EntityDegenake;
+import com.degenake.EntityShade;
+import com.degenake.ModSounds;
+import net.minecraft.block.Block;
+import net.minecraft.client.Minecraft;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.util.ResourceLocation;
+import net.minecraft.util.SoundCategory;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.World;
+import net.minecraftforge.fml.client.registry.RenderingRegistry;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.Map;
+
+public class ClientProxy extends CommonProxy {
+    @Override
+    public void preInit() {
+        RenderingRegistry.registerEntityRenderingHandler(EntityDegenake.class, RenderDegenake::new);
+        RenderingRegistry.registerEntityRenderingHandler(EntityShade.class, RenderShade::new);
+    }
+
+    @Override
+    public void animate(EntityShade e) {
+        if (e.rig == null) {
+            try (InputStream in = Minecraft.getMinecraft().getResourceManager()
+                    .getResource(new ResourceLocation(Degenake.ID, "models/shade.rig")).getInputStream()) {
+                e.rig = new ShadeRig(in);
+            } catch (IOException ex) {
+                throw new RuntimeException("Cannot load shade.rig", ex);
+            }
+        }
+        World world = e.world;
+        ShadeRig.Rock rock = (x, y, z) -> {
+            BlockPos pos = new BlockPos(x, y, z);
+            return world.getBlockState(pos).getCollisionBoundingBox(world, pos) != Block.NULL_AABB;
+        };
+        EntityPlayer viewer = world.getClosestPlayerToEntity(e, 64);
+        double[] look = viewer == null ? null
+                : new double[]{viewer.posX * 16, (viewer.posY + viewer.getEyeHeight()) * 16, viewer.posZ * 16};
+        Entity victim = e.getVictim();
+        double[] grab = victim == null ? null
+                : new double[]{victim.posX * 16, (victim.posY + victim.height * 0.65) * 16, victim.posZ * 16};
+
+        e.prevPose.clear();
+        e.prevPose.putAll(e.pose);
+        e.rig.tick(rock, new double[]{e.posX * 16, e.posY * 16, e.posZ * 16}, look, grab,
+                e.getState() == EntityShade.LEAP, e.isStill());
+        e.pose.clear();
+        for (Map.Entry<String, float[]> part : e.rig.pose.entrySet()) e.pose.put(part.getKey(), part.getValue());
+
+        for (double[] p : e.rig.landings) {
+            world.playSound(p[0] / 16, p[1] / 16, p[2] / 16, ModSounds.CLAW, SoundCategory.HOSTILE,
+                    0.35F, 0.85F + world.rand.nextFloat() * 0.3F, false);
+        }
+        if (e.rig.cracked) {
+            world.playSound(e.posX, e.posY + 1, e.posZ, ModSounds.CRACK, SoundCategory.HOSTILE, 0.8F, 1F, false);
+        }
+    }
+}
