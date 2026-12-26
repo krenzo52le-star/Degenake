@@ -13,6 +13,8 @@ import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.SoundCategory;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
+import net.minecraftforge.client.ClientCommandHandler;
+import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.client.registry.RenderingRegistry;
 
 import java.io.IOException;
@@ -22,6 +24,9 @@ import java.util.Map;
 public class ClientProxy extends CommonProxy {
     @Override
     public void preInit() {
+        RotClient rot = new RotClient();
+        MinecraftForge.EVENT_BUS.register(rot);
+        ClientCommandHandler.instance.registerCommand(rot.new Test());
         RenderingRegistry.registerEntityRenderingHandler(EntityDegenake.class, RenderDegenake::new);
         RenderingRegistry.registerEntityRenderingHandler(EntityShade.class, RenderShade::new);
     }

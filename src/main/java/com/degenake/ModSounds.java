@@ -9,7 +9,8 @@ import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 @Mod.EventBusSubscriber(modid = Degenake.ID)
 public final class ModSounds {
     public static final SoundEvent CLAW = make("shade.claw"), SCRAPE = make("shade.scrape"),
-            CRACK = make("shade.crack"), HUM = make("shade.hum");
+            CRACK = make("shade.crack"), HUM = make("shade.hum"),
+            ROT_STATIC = make("rot.static");
 
     private static SoundEvent make(String name) {
         ResourceLocation id = new ResourceLocation(Degenake.ID, name);
@@ -18,6 +19,6 @@ public final class ModSounds {
 
     @SubscribeEvent
     public static void register(RegistryEvent.Register<SoundEvent> e) {
-        e.getRegistry().registerAll(CLAW, SCRAPE, CRACK, HUM);
+        e.getRegistry().registerAll(CLAW, SCRAPE, CRACK, HUM, ROT_STATIC);
     }
 }
