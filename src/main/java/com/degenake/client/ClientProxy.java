@@ -3,6 +3,7 @@ package com.degenake.client;
 import com.degenake.CommonProxy;
 import com.degenake.Degenake;
 import com.degenake.EntityDegenake;
+import com.degenake.EntityInterceptor;
 import com.degenake.EntityShade;
 import com.degenake.ModSounds;
 import net.minecraft.block.Block;
@@ -29,6 +30,28 @@ public class ClientProxy extends CommonProxy {
         ClientCommandHandler.instance.registerCommand(rot.new Test());
         RenderingRegistry.registerEntityRenderingHandler(EntityDegenake.class, RenderDegenake::new);
         RenderingRegistry.registerEntityRenderingHandler(EntityShade.class, RenderShade::new);
+        RenderingRegistry.registerEntityRenderingHandler(EntityInterceptor.class, RenderInterceptor::new);
+    }
+
+    @Override
+    public void animate(EntityInterceptor e) {
+        if (e.rig == null) e.rig = new InterceptorRig();
+        World world = e.world;
+        InterceptorRig.Rock rock = (x, y, z) -> {
+            BlockPos pos = new BlockPos(x, y, z);
+            return world.getBlockState(pos).getCollisionBoundingBox(world, pos) != Block.NULL_AABB;
+        };
+        EntityPlayer viewer = world.getClosestPlayerToEntity(e, 64);
+        double[] look = viewer == null ? null : new double[]{viewer.posX * 16, viewer.posY * 16, viewer.posZ * 16};
+        e.prevPose.clear();
+        e.prevPose.putAll(e.pose);
+        e.rig.tick(rock, new double[]{e.posX * 16, e.posY * 16, e.posZ * 16}, look);
+        e.pose.clear();
+        e.pose.putAll(e.rig.pose);
+        for (double[] p : e.rig.landings) {
+            world.playSound(p[0] / 16, p[1] / 16, p[2] / 16, ModSounds.CLAW, SoundCategory.HOSTILE,
+                    2.0F, 0.6F + world.rand.nextFloat() * 0.25F, false);
+        }
     }
 
     @Override
