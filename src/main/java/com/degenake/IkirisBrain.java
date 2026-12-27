@@ -9,11 +9,11 @@ import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 
 /**
- * Idle -> stalk (only moves while unobserved) -> hunt -> attack, or flee when badly hurt.
+ * Stands as a tree until disturbed, wakes, then: idle -> stalk (only moves while unobserved) -> hunt -> attack, or flee when badly hurt.
  * It never knows where the player is unless it has seen or heard them.
  */
-public class DegenakeBrain extends EntityAIBase {
-    private final EntityDegenake mob;
+public class IkirisBrain extends EntityAIBase {
+    private final EntityIkiris mob;
     private EntityPlayer target;
     private Vec3d lastSeen;
     private int unseen, watched, timer, attackTick, cooldown, stuck, breakTime, breakNeed;
@@ -22,7 +22,7 @@ public class DegenakeBrain extends EntityAIBase {
     private BlockPos breaking;
     private boolean growled;
 
-    DegenakeBrain(EntityDegenake mob) {
+    IkirisBrain(EntityIkiris mob) {
         this.mob = mob;
         setMutexBits(3);
     }
@@ -38,6 +38,7 @@ public class DegenakeBrain extends EntityAIBase {
 
     void hear(EntityPlayer player) {
         if (!valid(player)) return;
+        if (mob.getState() == EntityIkiris.TREE && mob.getDistance(player) > 10) return;
         target = player;
         lastSeen = player.getPositionVector();
         unseen = 0;
@@ -46,26 +47,32 @@ public class DegenakeBrain extends EntityAIBase {
 
     /** Stalking is rare: after one it lies low for minutes, unless you walk right up to it. */
     private void wake() {
-        if (mob.getState() == EntityDegenake.IDLE && (calm == 0 || mob.getDistance(target) < 8)) {
-            change(EntityDegenake.STALK);
+        if (mob.getState() == EntityIkiris.TREE) {
+            change(EntityIkiris.WAKE);
+            return;
+        }
+        if (mob.getState() == EntityIkiris.IDLE && (calm == 0 || mob.getDistance(target) < 8)) {
+            change(EntityIkiris.STALK);
         }
     }
 
     void onHurt(EntityPlayer player, float amount) {
         hear(player);
         if (!valid(player)) return;
+        if (mob.getState() == EntityIkiris.TREE || mob.getState() == EntityIkiris.WAKE) return;
         if (amount >= 6) {
             mob.bleed(60);
-            change(EntityDegenake.FLEE);
-        } else if (mob.getState() == EntityDegenake.STALK || mob.getState() == EntityDegenake.IDLE) {
-            change(EntityDegenake.HUNT);
+            change(EntityIkiris.FLEE);
+        } else if (mob.getState() == EntityIkiris.STALK || mob.getState() == EntityIkiris.IDLE) {
+            change(EntityIkiris.HUNT);
         }
     }
 
     private void change(int state) {
         if (state == mob.getState()) return;
-        if (state == EntityDegenake.IDLE) calm = 3600 + mob.getRNG().nextInt(3600);      // 3-6 minutes
-        if (state == EntityDegenake.HUNT) mob.playSound(SoundEvents.ENTITY_ENDERMEN_SCREAM, 1.5F, 0.5F);
+        if (state == EntityIkiris.IDLE) calm = 3600 + mob.getRNG().nextInt(3600);      // 3-6 minutes
+        if (state == EntityIkiris.HUNT) mob.playSound(SoundEvents.ENTITY_ENDERMEN_SCREAM, 1.5F, 0.5F);
+        if (state == EntityIkiris.WAKE) mob.playSound(ModSounds.IKIRIS_WAKE, 4.0F, 1.0F);
         mob.setState(state);
         mob.setFrozen(false);
         mob.getNavigator().clearPath();
@@ -103,7 +110,7 @@ public class DegenakeBrain extends EntityAIBase {
 
     private boolean inReach() {
         double up = target.posY - mob.posY;
-        return flatDistance() < 3.0 && up > -1.5 && up < 4.2 && mob.getEntitySenses().canSee(target);
+        return flatDistance() < 3.4 && up > -1.5 && up < 5.2 && mob.getEntitySenses().canSee(target);
     }
 
     @Override
@@ -111,10 +118,18 @@ public class DegenakeBrain extends EntityAIBase {
         timer++;
         if (cooldown > 0) cooldown--;
         if (calm > 0) calm--;
+        if (mob.getState() == EntityIkiris.TREE) {
+            asTree();
+            return;
+        }
+        if (mob.getState() == EntityIkiris.WAKE) {
+            waking();
+            return;
+        }
         if (!valid(target)) {
             target = null;
             EntityPlayer near = mob.world.getClosestPlayerToEntity(mob, 48);
-            if (mob.getState() != EntityDegenake.IDLE) change(EntityDegenake.IDLE);
+            if (mob.getState() != EntityIkiris.IDLE) change(EntityIkiris.IDLE);
             if (valid(near) && senses(near)) hear(near);
             idle();
             return;
@@ -127,16 +142,16 @@ public class DegenakeBrain extends EntityAIBase {
             unseen++;
         }
         switch (mob.getState()) {
-            case EntityDegenake.STALK:
+            case EntityIkiris.STALK:
                 stalk();
                 break;
-            case EntityDegenake.HUNT:
+            case EntityIkiris.HUNT:
                 hunt();
                 break;
-            case EntityDegenake.ATTACK:
+            case EntityIkiris.ATTACK:
                 attack();
                 break;
-            case EntityDegenake.FLEE:
+            case EntityIkiris.FLEE:
                 flee();
                 break;
             default:
@@ -145,8 +160,47 @@ public class DegenakeBrain extends EntityAIBase {
         }
     }
 
+    /** Perfectly still until somebody comes close. */
+    private void asTree() {
+        mob.getNavigator().clearPath();
+        if (mob.ticksExisted % 100 == 0 && mob.world.isDaytime()
+                && mob.world.getClosestPlayerToEntity(mob, 24) == null) {
+            mob.setDead();                                    // gone by morning
+            return;
+        }
+        EntityPlayer near = mob.world.getClosestPlayerToEntity(mob, 8);
+        if (valid(near) && mob.getDistance(near) < (near.isSneaking() ? 4.5 : 8)
+                && mob.getEntitySenses().canSee(near)) {
+            hear(near);
+        }
+    }
+
+    private void waking() {
+        mob.getNavigator().clearPath();
+        if (!valid(target)) {
+            change(EntityIkiris.IDLE);
+            return;
+        }
+        if (timer > 25) face(8);
+        if (timer >= EntityIkiris.WAKE_TICKS) {
+            lastSeen = target.getPositionVector();
+            unseen = 0;
+            change(EntityIkiris.HUNT);
+        }
+    }
+
+    private void face(float step) {
+        float yaw = (float) (MathHelper.atan2(target.posZ - mob.posZ, target.posX - mob.posX) * 180 / Math.PI) - 90;
+        mob.rotationYaw = mob.renderYawOffset = mob.rotationYawHead =
+                mob.rotationYaw + MathHelper.clamp(MathHelper.wrapDegrees(yaw - mob.rotationYaw), -step, step);
+    }
+
     private void idle() {
-        mob.setClimbing(false);
+        // left alone long enough, it goes back to being a tree, or is gone with the daylight
+        if (timer > 400) {
+            if (!mob.world.isDaytime()) change(EntityIkiris.TREE);
+            else if (mob.world.getClosestPlayerToEntity(mob, 32) == null) mob.setDead();
+        }
         if (mob.getNavigator().noPath() && mob.getRNG().nextInt(80) == 0) {
             mob.goTo(mob.posX + mob.getRNG().nextInt(21) - 10, mob.posY,
                     mob.posZ + mob.getRNG().nextInt(21) - 10, 0.6);
@@ -166,7 +220,7 @@ public class DegenakeBrain extends EntityAIBase {
             mob.motionZ = 0;
             stopBreaking();
             // stared at from close up for too long: it stops pretending
-            if (watched > 60 && d < 12) change(EntityDegenake.HUNT);
+            if (watched > 60 && d < 12) change(EntityIkiris.HUNT);
             return;
         }
         watched = Math.max(0, watched - 2);
@@ -181,7 +235,7 @@ public class DegenakeBrain extends EntityAIBase {
         }
         Vec3d behind = lastSeen.subtract(target.getLook(1).scale(d > 8 ? 4 : 0));
         chase(d > 6 ? behind : lastSeen, 0.6);
-        if (unseen > 600) change(EntityDegenake.IDLE);
+        if (unseen > 600) change(EntityIkiris.IDLE);
     }
 
     private void hunt() {
@@ -191,25 +245,23 @@ public class DegenakeBrain extends EntityAIBase {
             return;
         }
         chase(lastSeen, 1.3);
-        if (unseen > 300) change(EntityDegenake.IDLE);
+        if (unseen > 300) change(EntityIkiris.IDLE);
     }
 
     /** Go there by whatever means: walk, crawl, climb, or tear a way through. */
     private void chase(Vec3d goal, double speed) {
         if (timer % 10 == 1 || mob.getNavigator().noPath()) mob.goTo(goal.x, goal.y, goal.z, speed);
 
-        boolean higher = goal.y > mob.posY + 1.2;
-        if (mob.getNavigator().noPath() || higher && mob.collidedHorizontally) {
+        if (mob.getNavigator().noPath()) {
             mob.getMoveHelper().setMoveTo(goal.x, goal.y, goal.z, speed);
         }
-        mob.setClimbing(higher && mob.collidedHorizontally);
 
         if (timer % 20 == 0) {
             stuck = mob.getPositionVector().distanceTo(stuckAt) < 0.8 ? stuck + 1 : 0;
             stuckAt = mob.getPositionVector();
         }
         if (breaking != null) keepBreaking();
-        else if (stuck >= 1 && !mob.isClimbing()) findObstacle(goal);
+        else if (stuck >= 1) findObstacle(goal);
     }
 
     private void findObstacle(Vec3d goal) {
@@ -221,11 +273,12 @@ public class DegenakeBrain extends EntityAIBase {
         }
         Vec3d dir = flat.normalize();
         for (double reach = 0.5; reach <= 2.0; reach += 0.5) {
-            BlockPos at = new BlockPos(mob.posX + dir.x * reach, mob.posY + 0.1, mob.posZ + dir.z * reach);
-            // one block at floor level is enough, it crawls through the hole
-            if (mob.canBreak(at)) {
-                startBreaking(at);
-                return;
+            for (int up = 0; up < 3; up++) {                   // it needs a hole as tall as it can duck to
+                BlockPos at = new BlockPos(mob.posX + dir.x * reach, mob.posY + 0.1 + up, mob.posZ + dir.z * reach);
+                if (mob.canBreak(at)) {
+                    startBreaking(at);
+                    return;
+                }
             }
         }
         if (mob.canBreak(feet.up(3))) startBreaking(feet.up(3));
@@ -264,8 +317,7 @@ public class DegenakeBrain extends EntityAIBase {
     }
 
     private void startAttack() {
-        change(EntityDegenake.ATTACK);
-        mob.setClimbing(false);
+        change(EntityIkiris.ATTACK);
         attackTick = 0;
     }
 
@@ -290,7 +342,7 @@ public class DegenakeBrain extends EntityAIBase {
         if (attackTick == 52) hit(9, 1.0F);
         if (attackTick >= 63) {
             cooldown = 30;
-            change(mob.getRNG().nextInt(10) == 0 ? EntityDegenake.STALK : EntityDegenake.HUNT);
+            change(mob.getRNG().nextInt(10) == 0 ? EntityIkiris.STALK : EntityIkiris.HUNT);
         }
     }
 
@@ -306,7 +358,6 @@ public class DegenakeBrain extends EntityAIBase {
     }
 
     private void flee() {
-        mob.setClimbing(false);
         if (timer % 10 == 0) mob.bleed(8);
         if (mob.getNavigator().noPath() || timer % 30 == 1) {
             Vec3d away = mob.getPositionVector().subtract(target.getPositionVector()).normalize();
@@ -316,7 +367,7 @@ public class DegenakeBrain extends EntityAIBase {
         boolean gone = mob.getDistance(target) > 30 || !target.canEntityBeSeen(mob);
         if (timer > 300 || timer > 100 && gone) {
             target = null;
-            change(EntityDegenake.IDLE);
+            change(EntityIkiris.IDLE);
         }
     }
 }

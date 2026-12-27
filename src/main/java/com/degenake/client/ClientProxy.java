@@ -2,7 +2,7 @@ package com.degenake.client;
 
 import com.degenake.CommonProxy;
 import com.degenake.Degenake;
-import com.degenake.EntityDegenake;
+import com.degenake.EntityIkiris;
 import com.degenake.EntityInterceptor;
 import com.degenake.EntityShade;
 import com.degenake.ModSounds;
@@ -31,9 +31,44 @@ public class ClientProxy extends CommonProxy {
         RotClient rot = new RotClient();
         MinecraftForge.EVENT_BUS.register(rot);
         ClientCommandHandler.instance.registerCommand(rot.new Test());
-        RenderingRegistry.registerEntityRenderingHandler(EntityDegenake.class, RenderDegenake::new);
+        RenderingRegistry.registerEntityRenderingHandler(EntityIkiris.class, RenderIkiris::new);
         RenderingRegistry.registerEntityRenderingHandler(EntityShade.class, RenderShade::new);
         RenderingRegistry.registerEntityRenderingHandler(EntityInterceptor.class, RenderInterceptor::new);
+    }
+
+    @Override
+    public void animate(EntityIkiris e) {
+        if (e.rig == null) e.rig = new IkirisRig();
+        int state = e.getState();
+        e.stateTicks = state == e.lastState ? e.stateTicks + 1 : 0;
+        e.lastState = state;
+        double dx = e.posX - e.prevPosX, dz = e.posZ - e.prevPosZ;
+        double moved = Math.sqrt(dx * dx + dz * dz) * 16 / RenderIkiris.SCALE;
+
+        int kind = IkirisRig.STAND;
+        if (state == EntityIkiris.TREE) kind = IkirisRig.TREE;
+        else if (moved > 3.2 && state != EntityIkiris.STALK) kind = IkirisRig.RUN;
+        else if (moved > 0.3) kind = IkirisRig.WALK;
+        double rate = 0.14, shiver = state == EntityIkiris.TREE || e.isFrozen() ? 0 : 0.22;
+        if (state == EntityIkiris.WAKE) {                     // cracks, shudders, then the arms come down
+            kind = e.stateTicks < 28 ? IkirisRig.TREE : IkirisRig.STAND;
+            rate = 0.09;
+            shiver = e.stateTicks < 45 ? 0.1 + e.stateTicks * 0.028 : 0.3;
+        }
+        e.rig.tick(kind, moved, rate, shiver, state == EntityIkiris.ATTACK ? e.stateTicks : -1);
+        e.prevPose.clear();
+        e.prevPose.putAll(e.pose);
+        e.pose.clear();
+        e.pose.putAll(e.rig.pose);
+
+        if (e.rig.stepped && state != EntityIkiris.STALK) {
+            e.world.playSound(e.posX, e.posY, e.posZ, ModSounds.IKIRIS_STEP, SoundCategory.HOSTILE, 2.0F,
+                    0.85F + e.world.rand.nextFloat() * 0.2F, false);
+            if (e.world.rand.nextInt(4) == 0) {
+                e.world.playSound(e.posX, e.posY + 3, e.posZ, ModSounds.IKIRIS_CREAK, SoundCategory.HOSTILE, 1.5F,
+                        0.8F + e.world.rand.nextFloat() * 0.4F, false);
+            }
+        }
     }
 
     @Override

@@ -10,4 +10,7 @@ public class CommonProxy {
 
     public void animate(EntityInterceptor interceptor) {
     }
+
+    public void animate(EntityIkiris ikiris) {
+    }
 }

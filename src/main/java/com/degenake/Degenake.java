@@ -15,8 +15,8 @@ public class Degenake {
 
     @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent event) {
-        EntityRegistry.registerModEntity(new ResourceLocation(ID, "degenake"), EntityDegenake.class,
-                ID + ".degenake", 1, this, 80, 1, true, 0x8F887C, 0x5A0707);
+        EntityRegistry.registerModEntity(new ResourceLocation(ID, "ikiris"), EntityIkiris.class,
+                ID + ".ikiris", 1, this, 96, 1, true, 0x050505, 0x2E3A22);
         EntityRegistry.registerModEntity(new ResourceLocation(ID, "cave_dweller"), EntityShade.class,
                 ID + ".cave_dweller", 2, this, 96, 1, true, 0x050505, 0xFFFFFF);
         EntityRegistry.registerModEntity(new ResourceLocation(ID, "interceptor"), EntityInterceptor.class,
