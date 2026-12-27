@@ -8,7 +8,7 @@ import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
 import net.minecraftforge.fml.common.event.FMLServerStartingEvent;
 import net.minecraftforge.fml.common.registry.EntityRegistry;
 
-@Mod(modid = Degenake.ID, name = "Degenake", version = "0.2", acceptedMinecraftVersions = "[1.12.2]")
+@Mod(modid = Degenake.ID, name = "Degenake", version = "1.3", acceptedMinecraftVersions = "[1.12.2]")
 public class Degenake {
     public static final String ID = "degenake";
 
@@ -24,6 +24,7 @@ public class Degenake {
         EntityRegistry.registerModEntity(new ResourceLocation(ID, "interceptor"), EntityInterceptor.class,
                 ID + ".interceptor", 3, this, 96, 1, true, 0x050505, 0x00AFAF);
         Mazes.register();
+        Journal.register();
         proxy.preInit();
     }
 

@@ -54,6 +54,7 @@ public final class Mazes {
         } else if (p.dimension == DIMENSION && p.ticksExisted % 10 == 0
                 && p.world.getBlockState(new BlockPos(p.posX, p.posY - 0.2, p.posZ)).getBlock()
                 == Blocks.MOSSY_COBBLESTONE) {
+            com.degenake.Journal.done(p, com.degenake.Journal.Q_EXIT);
             leave(p);
         }
     }

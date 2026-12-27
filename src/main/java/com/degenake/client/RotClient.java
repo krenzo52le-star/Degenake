@@ -146,7 +146,10 @@ public class RotClient {
         EntityPlayerSP player = mc.player;
         if (feet == null || player == null || mc.world != world) return;
         float pt = e.getPartialTicks();
-        if (seen == 0 && onScreen(player, pt)) seen = 7 + random.nextInt(4);     // about 0.4 seconds
+        if (seen == 0 && onScreen(player, pt)) {
+            seen = 7 + random.nextInt(4);     // about 0.4 seconds
+            com.degenake.Journal.reportRot();
+        }
 
         net.minecraft.entity.Entity view = mc.getRenderViewEntity();
         if (view == null) return;

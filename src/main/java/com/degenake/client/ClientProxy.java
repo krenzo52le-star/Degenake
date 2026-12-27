@@ -28,6 +28,7 @@ public class ClientProxy extends CommonProxy {
     @Override
     public void preInit() {
         MinecraftForge.EVENT_BUS.register(chase);
+        new IndexClient().register();
         RotClient rot = new RotClient();
         MinecraftForge.EVENT_BUS.register(rot);
         ClientCommandHandler.instance.registerCommand(rot.new Test());

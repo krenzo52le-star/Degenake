@@ -11,6 +11,7 @@ import net.minecraft.entity.MoverType;
 import net.minecraft.entity.SharedMonsterAttributes;
 import net.minecraft.entity.monster.EntityMob;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.network.datasync.DataParameter;
 import net.minecraft.network.datasync.DataSerializers;
@@ -160,6 +161,9 @@ public class EntityInterceptor extends EntityMob {
             return;
         }
         if (++chasing >= CHASE_TICKS || prey != null && !prey.isEntityAlive()) {
+            if (prey instanceof EntityPlayerMP && prey.isEntityAlive()) {
+                Journal.done((EntityPlayerMP) prey, Journal.Q_SURVIVE);
+            }
             setDead();
             return;
         }
