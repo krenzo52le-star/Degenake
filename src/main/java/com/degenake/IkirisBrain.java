@@ -1,12 +1,15 @@
 package com.degenake;
 
+import net.minecraft.block.Block;
 import net.minecraft.entity.ai.EntityAIBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.SoundEvents;
 import net.minecraft.util.DamageSource;
+import net.minecraft.util.EnumParticleTypes;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.WorldServer;
 
 /**
  * Stands as a tree until disturbed, wakes, then: idle -> stalk (only moves while unobserved) -> hunt -> attack, or flee when badly hurt.
@@ -17,6 +20,7 @@ public class IkirisBrain extends EntityAIBase {
     private EntityPlayer target;
     private Vec3d lastSeen;
     private int unseen, watched, timer, attackTick, cooldown, stuck, breakTime, breakNeed;
+    private long chaseStart = -1;                            // when the current chase began
     private int calm;                                       // ticks until it feels like stalking again
     private Vec3d stuckAt = Vec3d.ZERO;
     private BlockPos breaking;
@@ -73,6 +77,7 @@ public class IkirisBrain extends EntityAIBase {
         if (state == EntityIkiris.IDLE) calm = 3600 + mob.getRNG().nextInt(3600);      // 3-6 minutes
         if (state == EntityIkiris.HUNT) mob.playSound(SoundEvents.ENTITY_ENDERMEN_SCREAM, 1.5F, 0.5F);
         if (state == EntityIkiris.WAKE) mob.playSound(ModSounds.IKIRIS_WAKE, 4.0F, 1.0F);
+        if (state == EntityIkiris.HUNT && chaseStart < 0) chaseStart = mob.world.getTotalWorldTime();
         mob.setState(state);
         mob.setFrozen(false);
         mob.getNavigator().clearPath();
@@ -118,8 +123,19 @@ public class IkirisBrain extends EntityAIBase {
         timer++;
         if (cooldown > 0) cooldown--;
         if (calm > 0) calm--;
+        if (mob.getState() == EntityIkiris.BURROW) {
+            burrowing();
+            return;
+        }
         if (mob.getState() == EntityIkiris.TREE) {
+            chaseStart = -1;
             asTree();
+            return;
+        }
+        if (chaseStart >= 0 && mob.world.getTotalWorldTime() - chaseStart >= 1200) {     // a minute, then it leaves
+            chaseStart = -1;
+            change(EntityIkiris.BURROW);
+            mob.playSound(ModSounds.IKIRIS_BURROW, 4.0F, 1.0F);
             return;
         }
         if (mob.getState() == EntityIkiris.WAKE) {
@@ -158,6 +174,19 @@ public class IkirisBrain extends EntityAIBase {
                 if (sensed) wake();
                 idle();
         }
+    }
+
+    private void burrowing() {
+        mob.getNavigator().clearPath();
+        mob.motionX = 0;
+        mob.motionZ = 0;
+        BlockPos under = new BlockPos(mob.posX, mob.posY - 0.2, mob.posZ);
+        if (timer > 20 && timer < 90 && timer % 4 == 0 && mob.world instanceof WorldServer
+                && !mob.world.isAirBlock(under)) {
+            ((WorldServer) mob.world).spawnParticle(EnumParticleTypes.BLOCK_CRACK, mob.posX, mob.posY + 0.1,
+                    mob.posZ, 25, 0.6, 0.1, 0.6, 0.15, Block.getStateId(mob.world.getBlockState(under)));
+        }
+        if (timer >= EntityIkiris.BURROW_TICKS) mob.setDead();
     }
 
     /** Perfectly still until somebody comes close. */

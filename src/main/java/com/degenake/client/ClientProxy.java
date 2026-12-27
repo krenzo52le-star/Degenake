@@ -55,13 +55,18 @@ public class ClientProxy extends CommonProxy {
             rate = 0.09;
             shiver = e.stateTicks < 45 ? 0.1 + e.stateTicks * 0.028 : 0.3;
         }
-        e.rig.tick(kind, moved, rate, shiver, state == EntityIkiris.ATTACK ? e.stateTicks : -1);
+        if (state == EntityIkiris.BURROW) {
+            kind = IkirisRig.STAND;
+            rate = 0.2;
+        }
+        e.rig.tick(kind, moved, rate, shiver, state == EntityIkiris.ATTACK ? e.stateTicks : -1,
+                state == EntityIkiris.BURROW ? e.stateTicks : -1);
         e.prevPose.clear();
         e.prevPose.putAll(e.pose);
         e.pose.clear();
         e.pose.putAll(e.rig.pose);
 
-        if (e.rig.stepped && state != EntityIkiris.STALK) {
+        if (e.rig.stepped && state != EntityIkiris.STALK && state != EntityIkiris.BURROW) {
             e.world.playSound(e.posX, e.posY, e.posZ, ModSounds.IKIRIS_STEP, SoundCategory.HOSTILE, 2.0F,
                     0.85F + e.world.rand.nextFloat() * 0.2F, false);
             if (e.world.rand.nextInt(4) == 0) {

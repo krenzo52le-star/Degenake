@@ -3,6 +3,7 @@
   "ikiris.step": {"category": "hostile", "sounds": ["degenake:ikiris_step"]},
   "ikiris.creak": {"category": "hostile", "sounds": ["degenake:ikiris_creak"]},
   "ikiris.wake": {"category": "hostile", "sounds": ["degenake:ikiris_wake"]},
+  "ikiris.burrow": {"category": "hostile", "sounds": ["degenake:ikiris_burrow"]},
   "rot.static": {"category": "ambient", "sounds": ["degenake:rot_static"]},
   "shade.claw": {"category": "hostile", "sounds": ["degenake:shade/claw1", "degenake:shade/claw2", "degenake:shade/claw3"]},
   "shade.scrape": {"category": "hostile", "sounds": ["degenake:shade/scrape1", "degenake:shade/scrape2"]},

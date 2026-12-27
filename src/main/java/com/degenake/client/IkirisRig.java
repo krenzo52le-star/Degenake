@@ -40,6 +40,11 @@ public final class IkirisRig {
      * @param attack   ticks into an attack, or -1
      */
     public void tick(int kind, double moved, double rate, double shiver, int attack) {
+        tick(kind, moved, rate, shiver, attack, -1);
+    }
+
+    /** With 'burrow' at 0 or more (ticks) it claws into the ground and screws itself down out of sight. */
+    public void tick(int kind, double moved, double rate, double shiver, int attack, int burrow) {
         time += 0.05;
         for (int k = 0; k < KINDS; k++) weight[k] += ((k == kind ? 1 : 0) - weight[k]) * rate;
         double length = weight[RUN] > 0.5 ? 95 : 37.5, before = phase;
@@ -53,7 +58,59 @@ public final class IkirisRig {
             for (int i = 0; i < SIZE; i++) p[i] += q[i] * weight[k];
         }
         if (attack >= 0) strike(p, attack);
-        assemble(p, shiver);
+        if (burrow >= 0) dig(p, burrow);
+        assemble(p, burrow >= 0 && burrow < 24 ? 0.3 + burrow * 0.04 : shiver);
+        if (burrow >= 0) sink(burrow);
+    }
+
+    private static double ease(double a, double b, double t) {
+        double x = Math.max(0, Math.min(1, (t - a) / (b - a)));
+        return x * x * (3 - 2 * x);
+    }
+
+    /** doubles over and drives its claws in; then the arms go up, the last thing you see */
+    private void dig(double[] p, int t) {
+        double down = ease(8, 24, t), raise = ease(42, 66, t);
+        for (int i = 0; i < 2; i++) {
+            int side = i == 0 ? -1 : 1;
+            double[] up = column3(p, UP + 3 * i), low = column3(p, LOW + 3 * i), palm = column3(p, PALM + 3 * i);
+            up = mix(up, unit(v(side * 0.35, -0.75, -0.75)), down);
+            low = mix(low, unit(v(-side * 0.05, -1, -0.25)), down);
+            palm = mix(palm, unit(v(0, -1, -0.2)), down);
+            double twitch = Math.sin(t * 1.7 + i * 2) * 0.25 * ease(60, 75, t);
+            up = mix(up, unit(v(side * 0.3, 1, -0.1 + twitch)), raise);
+            low = mix(low, unit(v(side * 0.1 + twitch, 1, twitch)), raise);
+            palm = mix(palm, unit(v(side * 0.2, 1, twitch)), raise);
+            set(p, UP + 3 * i, up);
+            set(p, LOW + 3 * i, low);
+            set(p, PALM + 3 * i, palm);
+        }
+        double hunch = down * (1 - ease(40, 68, t));
+        double[][] torso = mm(rot(0, 0.95 * hunch), basis(column3(p, TX), column3(p, TY)));
+        set(p, TX, column(torso, 0));
+        set(p, TY, column(torso, 1));
+        p[HIPS + 1] -= 14 * hunch;
+    }
+
+    /** the whole body twists and goes under in jerks */
+    private void sink(int t) {
+        double x = Math.max(0, Math.min(1, (t - 26) / 60.0));
+        double jerks = x + Math.sin(x * Math.PI * 12) / (Math.PI * 14);     // never goes back up
+        double depth = 150 * Math.pow(Math.max(0, jerks), 1.25);
+        double[][] spin = rot(1, 2.2 * ease(24, 86, t));
+        for (float[] m : pose.values()) {
+            double[][] r = new double[3][3];
+            double[] at = v(m[3], m[7], m[11]);
+            for (int i = 0; i < 3; i++)
+                for (int j = 0; j < 3; j++) r[i][j] = m[i * 4 + j];
+            r = mm(spin, r);
+            at = mv(spin, at);
+            at[1] -= depth;
+            for (int i = 0; i < 3; i++) {
+                for (int j = 0; j < 3; j++) m[i * 4 + j] = (float) r[i][j];
+                m[i * 4 + 3] = (float) at[i];
+            }
+        }
     }
 
     private double[] build(int kind) {

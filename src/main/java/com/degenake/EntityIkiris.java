@@ -22,7 +22,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 public class EntityIkiris extends EntityMob {
-    public static final int IDLE = 0, STALK = 1, HUNT = 2, ATTACK = 3, FLEE = 4, TREE = 5, WAKE = 6;
+    public static final int IDLE = 0, STALK = 1, HUNT = 2, ATTACK = 3, FLEE = 4, TREE = 5, WAKE = 6, BURROW = 7;
+    public static final int BURROW_TICKS = 100;
     public static final int WAKE_TICKS = 55;
 
     private static final DataParameter<Integer> STATE =
@@ -116,6 +117,7 @@ public class EntityIkiris extends EntityMob {
 
     @Override
     public boolean attackEntityFrom(DamageSource source, float amount) {
+        if (getState() == BURROW && source != DamageSource.OUT_OF_WORLD) return false;
         boolean hurt = super.attackEntityFrom(source, amount);
         if (hurt && !world.isRemote && source.getTrueSource() instanceof EntityPlayer && brain != null) {
             brain.onHurt((EntityPlayer) source.getTrueSource(), amount);

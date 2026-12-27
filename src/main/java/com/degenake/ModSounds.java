@@ -12,7 +12,8 @@ public final class ModSounds {
             CRACK = make("shade.crack"), HUM = make("shade.hum"),
             ROT_STATIC = make("rot.static"),
             SCREAM = make("interceptor.scream"),
-            IKIRIS_STEP = make("ikiris.step"), IKIRIS_CREAK = make("ikiris.creak"), IKIRIS_WAKE = make("ikiris.wake");
+            IKIRIS_STEP = make("ikiris.step"), IKIRIS_CREAK = make("ikiris.creak"), IKIRIS_WAKE = make("ikiris.wake"),
+            IKIRIS_BURROW = make("ikiris.burrow");
 
     private static SoundEvent make(String name) {
         ResourceLocation id = new ResourceLocation(Degenake.ID, name);
@@ -21,6 +22,6 @@ public final class ModSounds {
 
     @SubscribeEvent
     public static void register(RegistryEvent.Register<SoundEvent> e) {
-        e.getRegistry().registerAll(CLAW, SCRAPE, CRACK, HUM, ROT_STATIC, SCREAM, IKIRIS_STEP, IKIRIS_CREAK, IKIRIS_WAKE);
+        e.getRegistry().registerAll(CLAW, SCRAPE, CRACK, HUM, ROT_STATIC, SCREAM, IKIRIS_STEP, IKIRIS_CREAK, IKIRIS_WAKE, IKIRIS_BURROW);
     }
 }
