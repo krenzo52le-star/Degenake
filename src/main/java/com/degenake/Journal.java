@@ -121,7 +121,7 @@ public final class Journal {
         if (!p.canEntityBeSeen(mob)) return false;
         Vec3d to = new Vec3d(mob.posX - p.posX, mob.posY + mob.height * 0.5 - p.posY - p.getEyeHeight(),
                 mob.posZ - p.posZ);
-        return to.lengthVector() < 6 || to.normalize().dotProduct(p.getLookVec()) > 0.6;
+        return to.length() < 6 || to.normalize().dotProduct(p.getLookVec()) > 0.6;
     }
 
     public static final class Sync implements IMessage {
